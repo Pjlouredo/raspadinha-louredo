@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="pt-BR" translate="no">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#1a140e">
+  <meta name="description" content="Página da equipe da Barbearia Louredo para ver o desconto da raspadinha de dezembro.">
+  <title>Raspadinha de Dezembro — Barbearia Louredo</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231a140e'/%3E%3Crect x='13' y='3' width='6' height='26' rx='3' fill='%23ffd15c'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="estilos.css">
+</head>
+<body>
+  <a class="pular" href="#conteudo">Ir para o conteúdo</a>
+  <main class="pagina" id="conteudo">
+    <header>
+      <div class="titulo">
+        <span class="poste" aria-hidden="true"></span>
+        <div>
+          <h1>Barbearia Louredo</h1>
+          <p class="subtitulo">Raspadinha de Dezembro</p>
+        </div>
+      </div>
+      <p class="validade" id="validade">Válido somente de 01/01/2027 a 31/01/2027</p>
+      <p class="faixa lembrete" id="lembrete-janeiro" role="status" hidden>
+        Lembrete: estamos em janeiro de 2027. Pode marcar o desconto como resgatado.
+      </p>
+      <div class="faixa" id="aviso-resgate" role="alert" hidden></div>
+    </header>
+
+    <noscript>
+      <p class="erro">Esta página precisa de JavaScript para abrir a lista de prêmios.</p>
+    </noscript>
+
+    <section id="tela-senha">
+      <h2>Área da equipe</h2>
+      <p>Esta página é só para a equipe. Digite a senha para ver os descontos.</p>
+      <form id="form-senha">
+        <label class="campo" for="senha">Senha</label>
+        <input id="senha" name="senha" type="password" autocomplete="current-password" autocapitalize="off" spellcheck="false">
+        <label class="mostrar" for="mostrar-senha">
+          <input id="mostrar-senha" type="checkbox">
+          Mostrar senha
+        </label>
+        <button class="botao" id="botao-entrar" type="submit">Entrar</button>
+      </form>
+      <p id="status-senha" role="status"></p>
+      <p id="erro-senha" class="erro" role="alert"></p>
+    </section>
+
+    <section id="tela-lista" hidden>
+      <h2>Qual é o número?</h2>
+      <form id="form-busca" role="search">
+        <label for="numero">Número da raspadinha</label>
+        <input id="numero" name="numero" type="text" inputmode="numeric" autocomplete="off" maxlength="3" placeholder="De 1 a 500" aria-controls="resultado">
+      </form>
+      <div id="resultado" class="resultado" aria-live="polite">
+        <p id="resultado-ajuda">Digite o número para ver o desconto.</p>
+        <p id="resultado-numero" hidden></p>
+        <p id="resultado-desconto" class="desconto-grande" hidden></p>
+        <p id="resultado-extra" hidden></p>
+      </div>
+
+      <h2>Resumo</h2>
+      <ul class="contadores" id="contadores">
+        <li><span>20%</span><strong id="conta-20">0</strong></li>
+        <li><span>25%</span><strong id="conta-25">0</strong></li>
+        <li><span>30%</span><strong id="conta-30">0</strong></li>
+        <li><span>Corte grátis</span><strong id="conta-gratis">0</strong></li>
+        <li><span>Com nome</span><strong id="conta-nome">0</strong></li>
+        <li><span>Resgatados</span><strong id="conta-resgate">0</strong></li>
+        <li><span>Total</span><strong id="conta-total">0</strong></li>
+      </ul>
+
+      <h2>Lista completa</h2>
+      <label class="filtro-texto" for="filtro-texto">Buscar na lista</label>
+      <input id="filtro-texto" type="text" autocomplete="off" placeholder="Número, desconto ou nome">
+      <div class="filtros" id="filtros"></div>
+      <p id="contagem-filtro" aria-live="polite"></p>
+      <div class="tabela-wrap">
+        <table>
+          <caption class="somente-leitor">Números, descontos, nomes dos clientes e resgates</caption>
+          <thead>
+            <tr>
+              <th scope="col">Número</th>
+              <th scope="col">Desconto</th>
+              <th scope="col">Nome do cliente</th>
+              <th scope="col">Resgatado</th>
+            </tr>
+          </thead>
+          <tbody id="corpo"></tbody>
+        </table>
+      </div>
+
+      <h2>Guardar os nomes</h2>
+      <p>Os nomes e os resgates ficam salvos só neste computador e neste navegador. Exportar lista (CSV) leva a lista inteira. Importar lista substitui os nomes e os resgates deste navegador.</p>
+      <div class="botoes">
+        <button class="botao" id="botao-exportar" type="button">Exportar lista (CSV)</button>
+        <button class="botao" id="botao-importar" type="button">Importar lista</button>
+        <button class="botao secundario" id="botao-sair" type="button">Sair</button>
+      </div>
+      <input id="arquivo" type="file" accept=".csv,text/csv" hidden>
+      <p>Sair pede a senha de novo. Os nomes continuam neste computador.</p>
+      <p id="mensagem-lista" role="status"></p>
+    </section>
+  </main>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

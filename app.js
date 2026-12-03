@@ -1,0 +1,567 @@
+import { descriptografar, normalizarLista } from "./cripto.js";
+import {
+  estaNoPrazo,
+  formatarDataBR,
+  hojeISO,
+  interpretarNumero,
+  lerCsv,
+  montarCsv,
+  resumir,
+  simplificar,
+  dataIsoValida,
+} from "./dados.js";
+
+const CHAVE_SESSAO = "raspadinha-louredo-sessao";
+const CHAVE_DADOS = "raspadinha-louredo-clientes";
+const TIPOS = ["20%", "25%", "30%", "Corte grátis"];
+
+let premios = [];
+let porNumero = new Map();
+let clientes = {};
+let filtroTexto = "";
+let filtroTipo = "todos";
+let numeroBuscado = null;
+
+function el(id) {
+  return document.getElementById(id);
+}
+
+function criptoDisponivel() {
+  return Boolean(globalThis.crypto && globalThis.crypto.subtle);
+}
+
+function carregarClientes() {
+  try {
+    const bruto = localStorage.getItem(CHAVE_DADOS);
+    if (!bruto) return {};
+    const obj = JSON.parse(bruto);
+    if (!obj || typeof obj !== "object" || Array.isArray(obj)) return {};
+    const saida = {};
+    for (const [chave, valor] of Object.entries(obj)) {
+      const n = Number(chave);
+      if (!Number.isInteger(n) || n < 1 || n > 500) continue;
+      if (!valor || typeof valor !== "object") continue;
+      const nome = typeof valor.nome === "string" ? valor.nome.slice(0, 120) : "";
+      const resgatado = Boolean(valor.resgatado);
+      const data = typeof valor.data === "string" && dataIsoValida(valor.data) ? valor.data : "";
+      if (!nome && !resgatado) continue;
+      saida[String(n)] = { nome, resgatado, data: resgatado ? data : "" };
+    }
+    return saida;
+  } catch {
+    return {};
+  }
+}
+
+function salvarClientes() {
+  try {
+    localStorage.setItem(CHAVE_DADOS, JSON.stringify(clientes));
+  } catch {
+    mostrarMensagemLista(
+      "Não foi possível salvar neste navegador. Os dados podem se perder ao fechar a página."
+    );
+  }
+}
+
+function salvarSessao(lista) {
+  try {
+    sessionStorage.setItem(CHAVE_SESSAO, JSON.stringify(lista));
+  } catch {
+    // A lista continua aberta nesta visita, sem gravar a sessão.
+  }
+}
+
+function lerSessao() {
+  try {
+    const bruto = sessionStorage.getItem(CHAVE_SESSAO);
+    if (!bruto) return null;
+    return normalizarLista(JSON.parse(bruto));
+  } catch {
+    sessionStorage.removeItem(CHAVE_SESSAO);
+    return null;
+  }
+}
+
+function mostrarMensagemLista(texto) {
+  el("mensagem-lista").textContent = texto;
+}
+
+function mostrarMensagemBusca(texto) {
+  el("resultado-ajuda").hidden = false;
+  el("resultado-ajuda").textContent = texto;
+  el("resultado-numero").hidden = true;
+  el("resultado-desconto").hidden = true;
+  el("resultado-extra").hidden = true;
+}
+
+function destacar(n) {
+  document.querySelectorAll("#corpo tr.linha-ativa").forEach((tr) => {
+    tr.classList.remove("linha-ativa");
+  });
+  if (!n) return;
+  const tr = document.querySelector(`#corpo tr[data-n="${n}"]`);
+  if (tr) tr.classList.add("linha-ativa");
+}
+
+function mostrarResultado(n) {
+  const premio = porNumero.get(n);
+  if (!premio) {
+    mostrarMensagemBusca("Este número não está na lista.");
+    destacar(null);
+    return;
+  }
+  const cliente = clientes[String(n)];
+  const nome = cliente?.nome?.trim() || "";
+  el("resultado-ajuda").hidden = true;
+  const numero = el("resultado-numero");
+  numero.hidden = false;
+  numero.textContent = `Número ${n}`;
+  const desconto = el("resultado-desconto");
+  desconto.hidden = false;
+  desconto.textContent = premio.d;
+  const extra = el("resultado-extra");
+  extra.hidden = false;
+  const partes = [nome ? `Cliente: ${nome}` : "Sem nome ainda."];
+  if (cliente?.resgatado) {
+    partes.push(cliente.data ? `Resgatado em ${formatarDataBR(cliente.data)}.` : "Resgatado.");
+  } else {
+    partes.push("Ainda não resgatado.");
+  }
+  extra.textContent = partes.join(" ");
+  destacar(n);
+}
+
+function buscar() {
+  const lido = interpretarNumero(el("numero").value);
+  if (lido.tipo === "vazio") {
+    numeroBuscado = null;
+    mostrarMensagemBusca("Digite o número para ver o desconto.");
+    destacar(null);
+    return;
+  }
+  if (lido.tipo === "invalido") {
+    numeroBuscado = null;
+    mostrarMensagemBusca("Use um número de 1 a 500.");
+    destacar(null);
+    return;
+  }
+  numeroBuscado = lido.n;
+  mostrarResultado(lido.n);
+}
+
+function atualizarContadores() {
+  const resumo = resumir(premios, clientes);
+  const ids = {
+    "20%": "conta-20",
+    "25%": "conta-25",
+    "30%": "conta-30",
+    "Corte grátis": "conta-gratis",
+  };
+  for (const [tipo, id] of Object.entries(ids)) {
+    el(id).textContent = String(resumo.descontos[tipo] || 0);
+  }
+  el("conta-nome").textContent = String(resumo.comNome);
+  el("conta-resgate").textContent = String(resumo.resgatados);
+  el("conta-total").textContent = String(resumo.total);
+  const lista = el("contadores");
+  lista.querySelectorAll(".conta-extra").forEach((item) => item.remove());
+  for (const [nome, qtd] of Object.entries(resumo.descontos)) {
+    if (TIPOS.includes(nome)) continue;
+    const item = document.createElement("li");
+    item.className = "conta-extra";
+    const rotulo = document.createElement("span");
+    rotulo.textContent = nome;
+    const forte = document.createElement("strong");
+    forte.textContent = String(qtd);
+    item.append(rotulo, forte);
+    lista.append(item);
+  }
+}
+
+function passa(tr) {
+  const n = Number(tr.dataset.n);
+  const desconto = tr.dataset.d || "";
+  const cliente = clientes[String(n)];
+  const nome = cliente?.nome || "";
+  const temNome = nome.trim() !== "";
+  const resgatado = Boolean(cliente?.resgatado);
+  if (filtroTipo === "com-nome" && !temNome) return false;
+  if (filtroTipo === "sem-nome" && temNome) return false;
+  if (filtroTipo === "resgatados" && !resgatado) return false;
+  if (!["todos", "com-nome", "sem-nome", "resgatados"].includes(filtroTipo) && desconto !== filtroTipo) {
+    return false;
+  }
+  const busca = simplificar(filtroTexto.trim());
+  if (!busca) return true;
+  return simplificar(`${n} ${desconto} ${nome}`).includes(busca);
+}
+
+function aplicarFiltro() {
+  const ativo = document.activeElement;
+  let visiveis = 0;
+  for (const tr of el("corpo").rows) {
+    const editandoNome = Boolean(
+      ativo && ativo.dataset && ativo.dataset.campo === "nome" && tr.contains(ativo)
+    );
+    const ok = editandoNome || passa(tr);
+    tr.hidden = !ok;
+    if (ok) visiveis += 1;
+  }
+  el("contagem-filtro").textContent = `Mostrando ${visiveis} de ${premios.length}`;
+}
+
+function configurarFiltros() {
+  const tipos = TIPOS.filter((tipo) => premios.some((premio) => premio.d === tipo));
+  for (const premio of premios) {
+    if (!tipos.includes(premio.d)) tipos.push(premio.d);
+  }
+  const botoes = [
+    ["todos", "Todos"],
+    ...tipos.map((tipo) => [tipo, tipo]),
+    ["com-nome", "Com nome"],
+    ["sem-nome", "Sem nome"],
+    ["resgatados", "Resgatados"],
+  ];
+  const cont = el("filtros");
+  cont.replaceChildren();
+  for (const [id, rotulo] of botoes) {
+    const botao = document.createElement("button");
+    botao.type = "button";
+    botao.className = "filtro";
+    botao.textContent = rotulo;
+    botao.setAttribute("aria-pressed", id === filtroTipo ? "true" : "false");
+    botao.addEventListener("click", () => {
+      filtroTipo = id;
+      for (const outro of cont.querySelectorAll("button")) {
+        outro.setAttribute("aria-pressed", outro === botao ? "true" : "false");
+      }
+      aplicarFiltro();
+    });
+    cont.append(botao);
+  }
+}
+
+function montarTabela() {
+  const frag = document.createDocumentFragment();
+  for (const premio of premios) {
+    const salvo = clientes[String(premio.n)];
+    const tr = document.createElement("tr");
+    tr.dataset.n = String(premio.n);
+    tr.dataset.d = premio.d;
+
+    const tdN = document.createElement("td");
+    tdN.dataset.rotulo = "Número";
+    tdN.className = "celula-numero";
+    tdN.textContent = String(premio.n);
+
+    const tdD = document.createElement("td");
+    tdD.dataset.rotulo = "Desconto";
+    const selo = document.createElement("span");
+    selo.className = premio.d === "Corte grátis" ? "selo selo-gratis" : "selo";
+    selo.textContent = premio.d;
+    tdD.append(selo);
+
+    const tdNome = document.createElement("td");
+    tdNome.dataset.rotulo = "Nome do cliente";
+    const input = document.createElement("input");
+    input.type = "text";
+    input.dataset.campo = "nome";
+    input.dataset.n = String(premio.n);
+    input.maxLength = 120;
+    input.autocomplete = "off";
+    input.spellcheck = false;
+    input.autocapitalize = "words";
+    input.placeholder = "Escreva o nome";
+    input.setAttribute("aria-label", `Nome do cliente, número ${premio.n}`);
+    input.value = salvo?.nome || "";
+    tdNome.append(input);
+
+    const tdR = document.createElement("td");
+    tdR.dataset.rotulo = "Resgatado";
+    const label = document.createElement("label");
+    label.className = "resgate";
+    const box = document.createElement("input");
+    box.type = "checkbox";
+    box.dataset.campo = "resgatado";
+    box.dataset.n = String(premio.n);
+    box.checked = Boolean(salvo?.resgatado);
+    box.setAttribute("aria-label", `Resgatado, número ${premio.n}`);
+    const texto = document.createElement("span");
+    texto.textContent = "Resgatado";
+    const data = document.createElement("span");
+    data.dataset.campo = "data";
+    data.className = "data-resgate";
+    data.textContent = salvo?.resgatado && salvo.data ? formatarDataBR(salvo.data) : "";
+    label.append(box, texto, data);
+    tdR.append(label);
+
+    tr.append(tdN, tdD, tdNome, tdR);
+    frag.append(tr);
+  }
+  el("corpo").replaceChildren(frag);
+}
+
+function preencherCampos() {
+  for (const tr of el("corpo").rows) {
+    const n = tr.dataset.n;
+    const cliente = clientes[n] || { nome: "", resgatado: false, data: "" };
+    tr.querySelector("[data-campo=nome]").value = cliente.nome || "";
+    tr.querySelector("[data-campo=resgatado]").checked = Boolean(cliente.resgatado);
+    tr.querySelector("[data-campo=data]").textContent =
+      cliente.resgatado && cliente.data ? formatarDataBR(cliente.data) : "";
+  }
+}
+
+function mostrarAviso(n) {
+  const aviso = el("aviso-resgate");
+  aviso.dataset.n = String(n);
+  aviso.replaceChildren();
+  const texto = document.createElement("span");
+  texto.textContent = `Atenção: o número ${n} foi marcado como resgatado fora do prazo. O desconto vale somente de 01/01/2027 a 31/01/2027. O resgate foi marcado mesmo assim.`;
+  const botao = document.createElement("button");
+  botao.type = "button";
+  botao.className = "botao botao-escuro";
+  botao.textContent = "Entendi";
+  botao.addEventListener("click", () => {
+    aviso.hidden = true;
+    aviso.replaceChildren();
+  });
+  aviso.append(texto, botao);
+  aviso.hidden = false;
+}
+
+function aoDigitarNome(input) {
+  const n = input.dataset.n;
+  const atual = clientes[n] || { nome: "", resgatado: false, data: "" };
+  const nome = input.value;
+  if (!nome && !atual.resgatado) delete clientes[n];
+  else clientes[n] = { nome, resgatado: Boolean(atual.resgatado), data: atual.data || "" };
+  salvarClientes();
+  atualizarContadores();
+  if (Number(numeroBuscado) === Number(n)) mostrarResultado(Number(n));
+  aplicarFiltro();
+}
+
+function aoMudarResgate(box) {
+  const n = box.dataset.n;
+  const atual = clientes[n] || { nome: "", resgatado: false, data: "" };
+  if (box.checked) {
+    clientes[n] = { nome: atual.nome || "", resgatado: true, data: atual.data || hojeISO() };
+    if (!estaNoPrazo(new Date())) mostrarAviso(Number(n));
+  } else {
+    const aviso = el("aviso-resgate");
+    if (!aviso.hidden && aviso.dataset.n === String(n)) {
+      aviso.hidden = true;
+      aviso.replaceChildren();
+    }
+    if (atual.nome && atual.nome.trim()) clientes[n] = { nome: atual.nome, resgatado: false, data: "" };
+    else delete clientes[n];
+  }
+  const cliente = clientes[n];
+  box.closest("tr").querySelector("[data-campo=data]").textContent =
+    cliente?.resgatado && cliente.data ? formatarDataBR(cliente.data) : "";
+  salvarClientes();
+  atualizarContadores();
+  if (Number(numeroBuscado) === Number(n)) mostrarResultado(Number(n));
+  aplicarFiltro();
+}
+
+function ligarTabela() {
+  const corpo = el("corpo");
+  corpo.addEventListener("input", (evento) => {
+    const campo = evento.target;
+    if (campo instanceof HTMLInputElement && campo.dataset.campo === "nome") aoDigitarNome(campo);
+  });
+  corpo.addEventListener("change", (evento) => {
+    const campo = evento.target;
+    if (campo instanceof HTMLInputElement && campo.dataset.campo === "resgatado") aoMudarResgate(campo);
+  });
+  corpo.addEventListener("focusout", (evento) => {
+    const destino = evento.relatedTarget;
+    if (destino && corpo.contains(destino)) return;
+    aplicarFiltro();
+  });
+}
+
+function limparBusca() {
+  el("numero").value = "";
+  numeroBuscado = null;
+  mostrarMensagemBusca("Digite o número para ver o desconto.");
+  destacar(null);
+}
+
+function abrir(lista) {
+  premios = lista;
+  porNumero = new Map(lista.map((premio) => [premio.n, premio]));
+  clientes = carregarClientes();
+  el("tela-senha").hidden = true;
+  el("tela-lista").hidden = false;
+  el("lembrete-janeiro").hidden = !estaNoPrazo(new Date());
+  montarTabela();
+  configurarFiltros();
+  atualizarContadores();
+  aplicarFiltro();
+  limparBusca();
+  mostrarMensagemLista("");
+  el("numero").focus();
+}
+
+function mostrarSenha() {
+  el("tela-lista").hidden = true;
+  el("tela-senha").hidden = false;
+  el("senha").focus();
+}
+
+function sair() {
+  sessionStorage.removeItem(CHAVE_SESSAO);
+  el("senha").value = "";
+  el("mostrar-senha").checked = false;
+  el("senha").type = "password";
+  el("erro-senha").textContent = "";
+  el("status-senha").textContent = "";
+  el("senha").removeAttribute("aria-invalid");
+  mostrarSenha();
+}
+
+function definirErroSenha(texto) {
+  el("erro-senha").textContent = texto;
+  el("senha").setAttribute("aria-invalid", texto ? "true" : "false");
+}
+
+async function entrar(evento) {
+  evento.preventDefault();
+  const senha = el("senha").value;
+  if (!senha) {
+    definirErroSenha("Digite a senha.");
+    el("senha").focus();
+    return;
+  }
+  if (!criptoDisponivel()) {
+    definirErroSenha("Abra esta página pelo link do site (https).");
+    return;
+  }
+  const botao = el("botao-entrar");
+  botao.disabled = true;
+  definirErroSenha("");
+  el("status-senha").textContent = "Abrindo a lista…";
+  await new Promise((resolver) => setTimeout(resolver, 50));
+  try {
+    const resposta = await fetch("premios.enc.json", { cache: "no-store" });
+    if (!resposta.ok) throw new Error("rede");
+    const pacote = await resposta.json();
+    const lista = normalizarLista(await descriptografar(senha, pacote));
+    el("senha").value = "";
+    el("mostrar-senha").checked = false;
+    el("senha").type = "password";
+    salvarSessao(lista);
+    abrir(lista);
+  } catch (erro) {
+    if (erro && erro.name === "OperationError") definirErroSenha("Senha incorreta");
+    else if (erro && erro.name === "ErroFormato") {
+      definirErroSenha("A lista aberta não está no formato esperado.");
+    } else definirErroSenha("Não foi possível carregar a lista. Tente de novo.");
+    el("senha").focus();
+  } finally {
+    botao.disabled = false;
+    el("status-senha").textContent = "";
+  }
+}
+
+function exportar() {
+  const csv = montarCsv(premios, clientes);
+  const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "raspadinha-louredo.csv";
+  document.body.append(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
+
+async function importarArquivo(arquivo) {
+  if (!arquivo) return;
+  if (arquivo.size > 2_000_000) {
+    mostrarMensagemLista("O arquivo é grande demais.");
+    return;
+  }
+  let registros;
+  try {
+    registros = lerCsv(await arquivo.text());
+  } catch {
+    mostrarMensagemLista("Não foi possível ler o arquivo. Use um CSV exportado por esta página.");
+    return;
+  }
+  const validos = registros.filter((registro) => porNumero.has(registro.n));
+  if (validos.length === 0) {
+    mostrarMensagemLista("O arquivo não tem números válidos.");
+    return;
+  }
+  const confirma = window.confirm(
+    "Isso substitui os nomes e os resgates salvos neste navegador. Continuar?"
+  );
+  if (!confirma) return;
+  clientes = {};
+  for (const registro of validos) {
+    if (!registro.nome && !registro.resgatado) continue;
+    clientes[String(registro.n)] = {
+      nome: registro.nome,
+      resgatado: registro.resgatado,
+      data: registro.resgatado ? registro.data : "",
+    };
+  }
+  salvarClientes();
+  preencherCampos();
+  atualizarContadores();
+  aplicarFiltro();
+  if (numeroBuscado) mostrarResultado(numeroBuscado);
+  const comNome = Object.values(clientes).filter((cliente) => cliente.nome && cliente.nome.trim()).length;
+  mostrarMensagemLista(
+    comNome === 1 ? "Lista importada. 1 cliente com nome." : `Lista importada. ${comNome} clientes com nome.`
+  );
+}
+
+function ligar() {
+  el("form-senha").addEventListener("submit", entrar);
+  el("mostrar-senha").addEventListener("change", () => {
+    el("senha").type = el("mostrar-senha").checked ? "text" : "password";
+  });
+  el("form-busca").addEventListener("submit", (evento) => evento.preventDefault());
+  el("numero").addEventListener("input", buscar);
+  el("filtro-texto").addEventListener("input", () => {
+    filtroTexto = el("filtro-texto").value;
+    aplicarFiltro();
+  });
+  el("botao-exportar").addEventListener("click", exportar);
+  el("botao-importar").addEventListener("click", () => el("arquivo").click());
+  el("arquivo").addEventListener("change", async () => {
+    const arquivo = el("arquivo").files && el("arquivo").files[0];
+    el("arquivo").value = "";
+    await importarArquivo(arquivo);
+  });
+  el("botao-sair").addEventListener("click", sair);
+  ligarTabela();
+}
+
+function iniciar() {
+  ligar();
+  el("lembrete-janeiro").hidden = !estaNoPrazo(new Date());
+  const sessao = lerSessao();
+  if (sessao) {
+    abrir(sessao);
+    return;
+  }
+  if (!criptoDisponivel()) {
+    definirErroSenha("Abra esta página pelo link do site (https).");
+    el("botao-entrar").disabled = true;
+  }
+  mostrarSenha();
+}
+
+try {
+  iniciar();
+} catch {
+  const alvo = document.getElementById("erro-senha");
+  if (alvo) alvo.textContent = "Não foi possível abrir a página. Atualize e tente de novo.";
+}
