@@ -15,10 +15,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  deploy:
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+  preparar:
     runs-on: ubuntu-latest
     steps:
       - name: Baixar o repositório
@@ -29,13 +26,20 @@ jobs:
           mkdir -p _site
           cp index.html estilos.css cripto.js dados.js app.js cupom.js premios.enc.json .nojekyll logo-louredo-oficial.svg logo-louredo-oficial.png favicon.png favicon-32.png _site/
 
-      - name: Configurar o GitHub Pages
-        uses: actions/configure-pages@v5
-
       - name: Enviar o site
         uses: actions/upload-pages-artifact@v3
         with:
           path: _site
+
+  publicar:
+    needs: preparar
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Configurar o GitHub Pages
+        uses: actions/configure-pages@v5
 
       - name: Publicar
         id: deployment
