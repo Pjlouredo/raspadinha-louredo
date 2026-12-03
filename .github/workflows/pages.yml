@@ -27,7 +27,7 @@ jobs:
       - name: Preparar os arquivos do site
         run: |
           mkdir -p _site
-          cp index.html estilos.css cripto.js dados.js app.js premios.enc.json .nojekyll _site/
+          cp index.html estilos.css cripto.js dados.js app.js premios.enc.json .nojekyll logo-louredo-oficial.svg logo-louredo-oficial.png favicon.png favicon-32.png _site/
 
       - name: Configurar o GitHub Pages
         uses: actions/configure-pages@v5
