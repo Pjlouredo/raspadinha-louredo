@@ -99,7 +99,7 @@
       </div>
 
       <h2>Guardar os nomes</h2>
-      <p>Os nomes e os resgates ficam salvos só neste computador e neste navegador. Exportar lista (CSV) leva a lista inteira. Importar lista substitui os nomes e os resgates deste navegador.</p>
+      <p>Os nomes e os resgates ficam salvos só neste computador e neste navegador. Exportar lista (CSV) leva a lista inteira. Importar lista traz nomes novos e os resgates do arquivo. Nome já gravado neste navegador não é trocado.</p>
       <div class="botoes">
         <button class="botao" id="botao-exportar" type="button">Exportar lista (CSV)</button>
         <button class="botao" id="botao-importar" type="button">Importar lista</button>
@@ -118,10 +118,10 @@
       </h2>
       <p id="modal-ja-dado" class="erro" hidden></p>
       <form id="form-nome">
-        <label class="campo" for="nome-ganhador">Digite o nome do cliente ganhador</label>
+        <label class="campo" id="rotulo-nome-ganhador" for="nome-ganhador">Digite o nome do cliente ganhador</label>
         <input id="nome-ganhador" name="nome" type="text" maxlength="120" autocomplete="off" spellcheck="false" autocapitalize="words">
         <div class="botoes">
-          <button class="botao" type="submit">Salvar</button>
+          <button class="botao" id="botao-salvar-nome" type="submit">Salvar</button>
           <button class="botao secundario" id="botao-cancelar-nome" type="button">Cancelar</button>
         </div>
       </form>

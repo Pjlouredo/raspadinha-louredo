@@ -26,6 +26,7 @@ const temporizadoresPlanilha = new Map();
 let premios = [];
 let porNumero = new Map();
 let clientes = {};
+let nomesTravados = new Set();
 let filtroTexto = "";
 let filtroTipo = "todos";
 let numeroBuscado = null;
@@ -34,6 +35,35 @@ let enterSegurado = false;
 
 function el(id) {
   return document.getElementById(id);
+}
+
+function nomeGravadoDe(n) {
+  return String(clientes[String(n)]?.nome || "").trim();
+}
+
+function nomeEstaTravado(n) {
+  return nomesTravados.has(String(n));
+}
+
+function renovarTravas() {
+  nomesTravados = new Set();
+  for (const [chave, cliente] of Object.entries(clientes)) {
+    if (String(cliente?.nome || "").trim()) nomesTravados.add(String(chave));
+  }
+}
+
+function travarNome(n) {
+  if (nomeGravadoDe(n)) nomesTravados.add(String(n));
+}
+
+function aplicarEstadoNomeInput(input, n) {
+  const travado = nomeEstaTravado(n);
+  input.value = travado ? nomeGravadoDe(n) : input.value;
+  input.readOnly = travado;
+  input.classList.toggle("nome-travado", travado);
+  input.placeholder = travado ? "" : "Escreva o nome";
+  if (travado) input.setAttribute("aria-readonly", "true");
+  else input.removeAttribute("aria-readonly");
 }
 
 function criptoDisponivel() {
@@ -191,6 +221,19 @@ function fecharModal(devolverFoco) {
   const aberto = el("modal-nome") && !el("modal-nome").hidden;
   if (el("modal-nome")) el("modal-nome").hidden = true;
   numeroModal = null;
+  const campo = el("nome-ganhador");
+  if (campo) {
+    campo.value = "";
+    campo.readOnly = false;
+    campo.classList.remove("nome-travado");
+    campo.removeAttribute("aria-readonly");
+  }
+  const rotulo = el("rotulo-nome-ganhador");
+  if (rotulo) rotulo.textContent = "Digite o nome do cliente ganhador";
+  const botaoSalvar = el("botao-salvar-nome");
+  if (botaoSalvar) botaoSalvar.hidden = false;
+  const botaoFechar = el("botao-cancelar-nome");
+  if (botaoFechar) botaoFechar.textContent = "Cancelar";
   document.body.classList.remove("modal-aberto");
   const conteudo = el("conteudo");
   if (conteudo) conteudo.inert = false;
@@ -206,8 +249,10 @@ function abrirModal(n) {
   el("modal-numero-titulo").textContent = `Número ${n}`;
   el("modal-desconto").textContent = premio.d;
   const jaDado = el("modal-ja-dado");
-  if (nome.trim()) {
-    const partes = [`Este número já foi dado para ${nome.trim()}.`];
+  const travado = Boolean(nome.trim());
+  if (travado) {
+    travarNome(n);
+    const partes = [`Este número está gravado para o ${nome.trim()}.`];
     if (cliente?.resgatado) {
       partes.push(cliente.data ? `Resgatado em ${formatarDataBR(cliente.data)}.` : "Já foi resgatado.");
     }
@@ -218,22 +263,40 @@ function abrirModal(n) {
     jaDado.hidden = true;
   }
   const campo = el("nome-ganhador");
-  campo.value = nome;
+  const rotulo = el("rotulo-nome-ganhador");
+  const botaoSalvar = el("botao-salvar-nome");
+  const botaoFechar = el("botao-cancelar-nome");
+  campo.value = nome.trim();
+  campo.readOnly = travado;
+  campo.classList.toggle("nome-travado", travado);
+  if (travado) campo.setAttribute("aria-readonly", "true");
+  else campo.removeAttribute("aria-readonly");
+  if (rotulo) rotulo.textContent = travado ? "Nome do ganhador" : "Digite o nome do cliente ganhador";
+  if (botaoSalvar) botaoSalvar.hidden = travado;
+  if (botaoFechar) botaoFechar.textContent = travado ? "Fechar" : "Cancelar";
   el("modal-nome").hidden = false;
   el("conteudo").inert = true;
   document.body.classList.add("modal-aberto");
-  campo.focus();
-  if (nome.trim()) campo.select();
+  if (travado) {
+    if (botaoFechar) botaoFechar.focus();
+  } else {
+    campo.focus();
+  }
 }
 
 function salvarNomeModal(evento) {
   evento.preventDefault();
   if (numeroModal == null) return;
   const n = numeroModal;
+  if (nomeEstaTravado(n) || nomeGravadoDe(n)) {
+    fecharModal(true);
+    return;
+  }
   const nome = el("nome-ganhador").value.trim().slice(0, 120);
   const atual = clientes[String(n)] || { nome: "", resgatado: false, data: "" };
   if (!nome && !atual.resgatado) delete clientes[String(n)];
   else clientes[String(n)] = { nome, resgatado: Boolean(atual.resgatado), data: atual.data || "" };
+  if (nome) travarNome(n);
   salvarClientes();
   enviarPlanilha(n);
   preencherCampos();
@@ -397,6 +460,7 @@ function montarTabela() {
     input.placeholder = "Escreva o nome";
     input.setAttribute("aria-label", `Nome do cliente, número ${premio.n}`);
     input.value = salvo?.nome || "";
+    aplicarEstadoNomeInput(input, premio.n);
     tdNome.append(input);
 
     const tdR = document.createElement("td");
@@ -428,7 +492,9 @@ function preencherCampos() {
   for (const tr of el("corpo").rows) {
     const n = tr.dataset.n;
     const cliente = clientes[n] || { nome: "", resgatado: false, data: "" };
-    tr.querySelector("[data-campo=nome]").value = cliente.nome || "";
+    const campoNome = tr.querySelector("[data-campo=nome]");
+    campoNome.value = cliente.nome || "";
+    aplicarEstadoNomeInput(campoNome, n);
     tr.querySelector("[data-campo=resgatado]").checked = Boolean(cliente.resgatado);
     tr.querySelector("[data-campo=data]").textContent =
       cliente.resgatado && cliente.data ? formatarDataBR(cliente.data) : "";
@@ -455,6 +521,11 @@ function mostrarAviso(n) {
 
 function aoDigitarNome(input) {
   const n = input.dataset.n;
+  if (nomeEstaTravado(n)) {
+    input.value = nomeGravadoDe(n);
+    aplicarEstadoNomeInput(input, n);
+    return;
+  }
   const atual = clientes[n] || { nome: "", resgatado: false, data: "" };
   const nome = input.value;
   if (!nome && !atual.resgatado) delete clientes[n];
@@ -464,6 +535,13 @@ function aoDigitarNome(input) {
   atualizarContadores();
   if (Number(numeroBuscado) === Number(n)) mostrarResultado(Number(n));
   aplicarFiltro();
+}
+
+function aoSairNome(input) {
+  const n = input.dataset.n;
+  if (!nomeGravadoDe(n)) return;
+  travarNome(n);
+  aplicarEstadoNomeInput(input, n);
 }
 
 function aoMudarResgate(box) {
@@ -502,6 +580,8 @@ function ligarTabela() {
     if (campo instanceof HTMLInputElement && campo.dataset.campo === "resgatado") aoMudarResgate(campo);
   });
   corpo.addEventListener("focusout", (evento) => {
+    const campo = evento.target;
+    if (campo instanceof HTMLInputElement && campo.dataset.campo === "nome") aoSairNome(campo);
     const destino = evento.relatedTarget;
     if (destino && corpo.contains(destino)) return;
     aplicarFiltro();
@@ -520,6 +600,7 @@ function abrir(lista) {
   premios = lista;
   porNumero = new Map(lista.map((premio) => [premio.n, premio]));
   clientes = carregarClientes();
+  renovarTravas();
   el("tela-senha").hidden = true;
   el("tela-lista").hidden = false;
   el("lembrete-janeiro").hidden = !estaNoPrazo(new Date());
@@ -625,17 +706,25 @@ async function importarArquivo(arquivo) {
     return;
   }
   const confirma = window.confirm(
-    "Isso substitui os nomes e os resgates salvos neste navegador. Continuar?"
+    "Os nomes já gravados neste navegador não mudam. Nomes novos e os resgates do arquivo entram na lista. Continuar?"
   );
   if (!confirma) return;
-  clientes = {};
   for (const registro of validos) {
-    if (!registro.nome && !registro.resgatado) continue;
-    clientes[String(registro.n)] = {
-      nome: registro.nome,
-      resgatado: registro.resgatado,
-      data: registro.resgatado ? registro.data : "",
+    const chave = String(registro.n);
+    const atual = clientes[chave] || { nome: "", resgatado: false, data: "" };
+    const nomeAtual = String(atual.nome || "").trim();
+    const nome = nomeAtual ? atual.nome : registro.nome;
+    const resgatado = Boolean(registro.resgatado);
+    if (!nome && !resgatado) {
+      if (!nomeAtual) delete clientes[chave];
+      continue;
+    }
+    clientes[chave] = {
+      nome,
+      resgatado,
+      data: resgatado ? registro.data || atual.data || "" : "",
     };
+    if (String(nome || "").trim()) nomesTravados.add(chave);
   }
   salvarClientes();
   preencherCampos();

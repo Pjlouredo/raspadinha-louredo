@@ -309,6 +309,23 @@ body.modal-aberto { overflow: hidden; }
 
 #nome-ganhador { font-size: 1.5rem; margin-bottom: 0.9rem; }
 
+input[type="text"].nome-travado,
+input[type="text"][readonly] {
+  background: var(--cor-superficie);
+  color: var(--cor-preto);
+  cursor: default;
+}
+
+input[type="text"].nome-travado:focus,
+input[type="text"][readonly]:focus,
+input[type="text"].nome-travado:focus-visible,
+input[type="text"][readonly]:focus-visible {
+  border-width: 2px;
+  border-color: var(--cor-borda-forte);
+  outline: none;
+  box-shadow: none;
+}
+
 #modal-numero-titulo {
   font-size: 1.5rem;
   font-weight: 400;
