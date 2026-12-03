@@ -21,6 +21,8 @@ let clientes = {};
 let filtroTexto = "";
 let filtroTipo = "todos";
 let numeroBuscado = null;
+let numeroModal = null;
+let enterSegurado = false;
 
 function el(id) {
   return document.getElementById(id);
@@ -86,9 +88,11 @@ function mostrarMensagemLista(texto) {
   el("mensagem-lista").textContent = texto;
 }
 
-function mostrarMensagemBusca(texto) {
-  el("resultado-ajuda").hidden = false;
-  el("resultado-ajuda").textContent = texto;
+function mostrarMensagemBusca(texto, erro = false) {
+  const ajuda = el("resultado-ajuda");
+  ajuda.hidden = false;
+  ajuda.textContent = texto;
+  ajuda.classList.toggle("erro", erro);
   el("resultado-numero").hidden = true;
   el("resultado-desconto").hidden = true;
   el("resultado-extra").hidden = true;
@@ -112,7 +116,9 @@ function mostrarResultado(n) {
   }
   const cliente = clientes[String(n)];
   const nome = cliente?.nome?.trim() || "";
-  el("resultado-ajuda").hidden = true;
+  const ajuda = el("resultado-ajuda");
+  ajuda.hidden = true;
+  ajuda.classList.remove("erro");
   const numero = el("resultado-numero");
   numero.hidden = false;
   numero.textContent = `Número ${n}`;
@@ -121,7 +127,7 @@ function mostrarResultado(n) {
   desconto.textContent = premio.d;
   const extra = el("resultado-extra");
   extra.hidden = false;
-  const partes = [nome ? `Cliente: ${nome}` : "Sem nome ainda."];
+  const partes = [nome ? `Cliente: ${nome}.` : "Sem nome ainda."];
   if (cliente?.resgatado) {
     partes.push(cliente.data ? `Resgatado em ${formatarDataBR(cliente.data)}.` : "Resgatado.");
   } else {
@@ -131,22 +137,88 @@ function mostrarResultado(n) {
   destacar(n);
 }
 
-function buscar() {
+function fecharModal(devolverFoco) {
+  const aberto = el("modal-nome") && !el("modal-nome").hidden;
+  if (el("modal-nome")) el("modal-nome").hidden = true;
+  numeroModal = null;
+  document.body.classList.remove("modal-aberto");
+  const conteudo = el("conteudo");
+  if (conteudo) conteudo.inert = false;
+  if (aberto && devolverFoco) el("numero").focus();
+}
+
+function abrirModal(n) {
+  const premio = porNumero.get(n);
+  if (!premio) return;
+  numeroModal = n;
+  const cliente = clientes[String(n)];
+  const nome = cliente?.nome || "";
+  el("modal-numero-titulo").textContent = `Número ${n}`;
+  el("modal-desconto").textContent = premio.d;
+  const jaDado = el("modal-ja-dado");
+  if (nome.trim()) {
+    const partes = [`Este número já foi dado para ${nome.trim()}.`];
+    if (cliente?.resgatado) {
+      partes.push(cliente.data ? `Resgatado em ${formatarDataBR(cliente.data)}.` : "Já foi resgatado.");
+    }
+    jaDado.textContent = partes.join(" ");
+    jaDado.hidden = false;
+  } else {
+    jaDado.textContent = "";
+    jaDado.hidden = true;
+  }
+  const campo = el("nome-ganhador");
+  campo.value = nome;
+  el("modal-nome").hidden = false;
+  el("conteudo").inert = true;
+  document.body.classList.add("modal-aberto");
+  campo.focus();
+  if (nome.trim()) campo.select();
+}
+
+function salvarNomeModal(evento) {
+  evento.preventDefault();
+  if (numeroModal == null) return;
+  const n = numeroModal;
+  const nome = el("nome-ganhador").value.trim().slice(0, 120);
+  const atual = clientes[String(n)] || { nome: "", resgatado: false, data: "" };
+  if (!nome && !atual.resgatado) delete clientes[String(n)];
+  else clientes[String(n)] = { nome, resgatado: Boolean(atual.resgatado), data: atual.data || "" };
+  salvarClientes();
+  preencherCampos();
+  atualizarContadores();
+  aplicarFiltro();
+  mostrarResultado(n);
+  fecharModal(true);
+}
+
+function buscar(evento) {
+  if (evento) evento.preventDefault();
   const lido = interpretarNumero(el("numero").value);
   if (lido.tipo === "vazio") {
     numeroBuscado = null;
-    mostrarMensagemBusca("Digite o número para ver o desconto.");
     destacar(null);
+    fecharModal(false);
+    mostrarMensagemBusca("Digite um número de 1 a 500.", true);
     return;
   }
   if (lido.tipo === "invalido") {
     numeroBuscado = null;
-    mostrarMensagemBusca("Use um número de 1 a 500.");
     destacar(null);
+    fecharModal(false);
+    mostrarMensagemBusca("Use um número de 1 a 500.", true);
+    return;
+  }
+  if (!porNumero.has(lido.n)) {
+    numeroBuscado = null;
+    destacar(null);
+    fecharModal(false);
+    mostrarMensagemBusca("Este número não está na lista.", true);
     return;
   }
   numeroBuscado = lido.n;
   mostrarResultado(lido.n);
+  abrirModal(lido.n);
 }
 
 function atualizarContadores() {
@@ -386,7 +458,8 @@ function ligarTabela() {
 function limparBusca() {
   el("numero").value = "";
   numeroBuscado = null;
-  mostrarMensagemBusca("Digite o número para ver o desconto.");
+  fecharModal(false);
+  mostrarMensagemBusca("Digite o número e aperte Buscar.");
   destacar(null);
 }
 
@@ -527,8 +600,30 @@ function ligar() {
   el("mostrar-senha").addEventListener("change", () => {
     el("senha").type = el("mostrar-senha").checked ? "text" : "password";
   });
-  el("form-busca").addEventListener("submit", (evento) => evento.preventDefault());
-  el("numero").addEventListener("input", buscar);
+  el("form-busca").addEventListener("submit", buscar);
+  el("numero").addEventListener("input", () => {
+    if (numeroBuscado === null && el("modal-nome").hidden && el("resultado-desconto").hidden) return;
+    numeroBuscado = null;
+    destacar(null);
+    fecharModal(false);
+    mostrarMensagemBusca("Toque em Buscar para ver o desconto.");
+  });
+  el("form-nome").addEventListener("submit", salvarNomeModal);
+  el("botao-cancelar-nome").addEventListener("click", () => fecharModal(true));
+  document.addEventListener("keydown", (evento) => {
+    if (evento.key === "Enter" && evento.target === el("numero")) enterSegurado = true;
+    if (evento.key === "Enter" && evento.target === el("nome-ganhador") && enterSegurado) {
+      evento.preventDefault();
+      enterSegurado = false;
+    }
+    if (evento.key === "Escape" && !el("modal-nome").hidden) {
+      evento.preventDefault();
+      fecharModal(true);
+    }
+  });
+  document.addEventListener("keyup", (evento) => {
+    if (evento.key === "Enter") enterSegurado = false;
+  });
   el("filtro-texto").addEventListener("input", () => {
     filtroTexto = el("filtro-texto").value;
     aplicarFiltro();
