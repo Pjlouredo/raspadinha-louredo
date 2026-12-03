@@ -1,4 +1,5 @@
 import { descriptografar, normalizarLista } from "./cripto.js";
+import { blobDoCanvas, montarCupom, nomeArquivoCupom, podeCompartilharArquivo } from "./cupom.js";
 import {
   estaNoPrazo,
   formatarDataBR,
@@ -32,6 +33,8 @@ let filtroTipo = "todos";
 let numeroBuscado = null;
 let numeroModal = null;
 let enterSegurado = false;
+let canvasCupom = null;
+let urlCupom = "";
 
 function el(id) {
   return document.getElementById(id);
@@ -64,6 +67,144 @@ function aplicarEstadoNomeInput(input, n) {
   input.placeholder = travado ? "" : "Escreva o nome";
   if (travado) input.setAttribute("aria-readonly", "true");
   else input.removeAttribute("aria-readonly");
+}
+
+
+function mostrarMensagemCupom(texto, erro = false) {
+  const msg = el("cupom-mensagem");
+  if (!msg) return;
+  msg.textContent = texto;
+  msg.classList.toggle("erro", Boolean(erro && texto));
+}
+
+function limparCupom() {
+  canvasCupom = null;
+  if (urlCupom) {
+    URL.revokeObjectURL(urlCupom);
+    urlCupom = "";
+  }
+  const previa = el("cupom-previa");
+  if (previa) previa.removeAttribute("src");
+  const resultado = el("cupom-resultado");
+  if (resultado) resultado.hidden = true;
+  const compartilhar = el("botao-compartilhar-cupom");
+  if (compartilhar) compartilhar.hidden = true;
+  mostrarMensagemCupom("");
+}
+
+function dadosDoCupom() {
+  if (numeroModal == null) return null;
+  const premio = porNumero.get(numeroModal);
+  const nome = nomeGravadoDe(numeroModal);
+  if (!premio || !nome) return null;
+  return { numero: numeroModal, nome, premio: premio.d };
+}
+
+async function aoGerarCupom() {
+  const dados = dadosDoCupom();
+  if (!dados) {
+    mostrarMensagemCupom("Só dá para gerar o cupom depois de gravar o nome.", true);
+    return;
+  }
+  const botao = el("botao-gerar-cupom");
+  if (botao) botao.disabled = true;
+  mostrarMensagemCupom("Montando o cupom…");
+  const resultado = el("cupom-resultado");
+  try {
+    const canvas = await montarCupom(dados);
+    const blob = await blobDoCanvas(canvas);
+    if (urlCupom) URL.revokeObjectURL(urlCupom);
+    canvasCupom = canvas;
+    urlCupom = URL.createObjectURL(blob);
+    const previa = el("cupom-previa");
+    previa.src = urlCupom;
+    previa.alt = `Cupom de ${dados.nome}, número ${dados.numero}, ${dados.premio}`;
+    resultado.hidden = false;
+    const arquivo = new File([blob], nomeArquivoCupom(dados.numero), { type: "image/png" });
+    el("botao-compartilhar-cupom").hidden = !podeCompartilharArquivo(arquivo);
+    mostrarMensagemCupom("");
+    previa.scrollIntoView({ block: "nearest" });
+  } catch {
+    canvasCupom = null;
+    resultado.hidden = true;
+    mostrarMensagemCupom("Não deu para montar o cupom. Tente de novo.", true);
+  } finally {
+    if (botao) botao.disabled = false;
+  }
+}
+
+function aoCopiarCupom() {
+  if (!canvasCupom) {
+    mostrarMensagemCupom("Gere o cupom antes de copiar.", true);
+    return;
+  }
+  if (!navigator.clipboard || !window.ClipboardItem) {
+    mostrarMensagemCupom("Não deu para copiar. Tente Compartilhar ou Baixar imagem.", true);
+    return;
+  }
+  // A Promise do blob precisa nascer dentro do clique, para o Safari do iPhone aceitar.
+  const blobPromise = blobDoCanvas(canvasCupom);
+  navigator.clipboard
+    .write([new ClipboardItem({ "image/png": blobPromise })])
+    .then(() => mostrarMensagemCupom("Imagem copiada."))
+    .catch(async () => {
+      try {
+        const blob = await blobPromise;
+        await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+        mostrarMensagemCupom("Imagem copiada.");
+      } catch {
+        mostrarMensagemCupom("Não deu para copiar. Tente Compartilhar ou Baixar imagem.", true);
+      }
+    });
+}
+
+async function aoCompartilharCupom() {
+  if (!canvasCupom) {
+    mostrarMensagemCupom("Gere o cupom antes de compartilhar.", true);
+    return;
+  }
+  try {
+    const blob = await blobDoCanvas(canvasCupom);
+    const dados = dadosDoCupom();
+    const arquivo = new File([blob], nomeArquivoCupom(dados ? dados.numero : "ganhador"), { type: "image/png" });
+    if (!podeCompartilharArquivo(arquivo)) {
+      mostrarMensagemCupom("Este aparelho não compartilha a imagem daqui. Use Copiar ou Baixar.", true);
+      return;
+    }
+    await navigator.share({
+      files: [arquivo],
+      title: "Cupom Raspadinha Louredo",
+      text: dados ? `Cupom de ${dados.nome}, número ${dados.numero}, ${dados.premio}.` : "Cupom da Raspadinha Louredo.",
+    });
+    mostrarMensagemCupom("Pronto para mandar.");
+  } catch (erro) {
+    if (erro && erro.name === "AbortError") {
+      mostrarMensagemCupom("");
+      return;
+    }
+    mostrarMensagemCupom("Não deu para compartilhar. Tente copiar ou baixar a imagem.", true);
+  }
+}
+
+function aoBaixarCupom() {
+  if (!canvasCupom) {
+    mostrarMensagemCupom("Gere o cupom antes de baixar.", true);
+    return;
+  }
+  blobDoCanvas(canvasCupom)
+    .then((blob) => {
+      const dados = dadosDoCupom();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = nomeArquivoCupom(dados ? dados.numero : "ganhador");
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+      mostrarMensagemCupom("Se a imagem abriu, pressione o dedo nela para salvar. No computador, olhe os downloads.");
+    })
+    .catch(() => mostrarMensagemCupom("Não deu para baixar a imagem. Tente de novo.", true));
 }
 
 function criptoDisponivel() {
@@ -234,6 +375,12 @@ function fecharModal(devolverFoco) {
   if (botaoSalvar) botaoSalvar.hidden = false;
   const botaoFechar = el("botao-cancelar-nome");
   if (botaoFechar) botaoFechar.textContent = "Cancelar";
+  const botaoCupom = el("botao-gerar-cupom");
+  if (botaoCupom) {
+    botaoCupom.hidden = true;
+    botaoCupom.disabled = false;
+  }
+  limparCupom();
   document.body.classList.remove("modal-aberto");
   const conteudo = el("conteudo");
   if (conteudo) conteudo.inert = false;
@@ -274,6 +421,12 @@ function abrirModal(n) {
   if (rotulo) rotulo.textContent = travado ? "Nome do ganhador" : "Digite o nome do cliente ganhador";
   if (botaoSalvar) botaoSalvar.hidden = travado;
   if (botaoFechar) botaoFechar.textContent = travado ? "Fechar" : "Cancelar";
+  const botaoCupom = el("botao-gerar-cupom");
+  if (botaoCupom) {
+    botaoCupom.hidden = !travado;
+    botaoCupom.disabled = false;
+  }
+  limparCupom();
   el("modal-nome").hidden = false;
   el("conteudo").inert = true;
   document.body.classList.add("modal-aberto");
@@ -303,7 +456,13 @@ function salvarNomeModal(evento) {
   atualizarContadores();
   aplicarFiltro();
   mostrarResultado(n);
-  fecharModal(true);
+  if (nome) {
+    abrirModal(n);
+    const botaoCupom = el("botao-gerar-cupom");
+    if (botaoCupom && !botaoCupom.hidden) botaoCupom.focus();
+  } else {
+    fecharModal(true);
+  }
 }
 
 function buscar(evento) {
@@ -752,6 +911,10 @@ function ligar() {
   });
   el("form-nome").addEventListener("submit", salvarNomeModal);
   el("botao-cancelar-nome").addEventListener("click", () => fecharModal(true));
+  el("botao-gerar-cupom").addEventListener("click", aoGerarCupom);
+  el("botao-copiar-cupom").addEventListener("click", aoCopiarCupom);
+  el("botao-compartilhar-cupom").addEventListener("click", aoCompartilharCupom);
+  el("botao-baixar-cupom").addEventListener("click", aoBaixarCupom);
   document.addEventListener("keydown", (evento) => {
     if (evento.key === "Enter" && evento.target === el("numero")) enterSegurado = true;
     if (evento.key === "Enter" && evento.target === el("nome-ganhador") && enterSegurado) {

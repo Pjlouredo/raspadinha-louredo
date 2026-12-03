@@ -610,3 +610,31 @@ td::before {
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
 }
+
+#cupom-resultado { margin-top: 0.85rem; }
+
+#cupom-previa {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 0 0 0.85rem;
+  border: 2px solid var(--cor-verde);
+  border-radius: var(--raio);
+  background: var(--cor-logo-preto);
+}
+
+#cupom-previa:focus,
+#cupom-previa:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+#cupom-mensagem {
+  margin: 0.7rem 0 0;
+  font-weight: 700;
+  color: var(--cor-verde);
+}
+
+#cupom-mensagem.erro { color: var(--cor-erro); }
+
+#cupom-mensagem:empty { display: none; }

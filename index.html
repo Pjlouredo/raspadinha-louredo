@@ -122,9 +122,19 @@
         <input id="nome-ganhador" name="nome" type="text" maxlength="120" autocomplete="off" spellcheck="false" autocapitalize="words">
         <div class="botoes">
           <button class="botao" id="botao-salvar-nome" type="submit">Salvar</button>
+          <button class="botao" id="botao-gerar-cupom" type="button" hidden>Gerar cupom</button>
           <button class="botao secundario" id="botao-cancelar-nome" type="button">Cancelar</button>
         </div>
       </form>
+      <div id="cupom-resultado" hidden>
+        <img id="cupom-previa" alt="Prévia do cupom do ganhador">
+        <div class="botoes">
+          <button class="botao" id="botao-copiar-cupom" type="button">Copiar imagem</button>
+          <button class="botao" id="botao-compartilhar-cupom" type="button" hidden>Compartilhar</button>
+          <button class="botao secundario" id="botao-baixar-cupom" type="button">Baixar imagem</button>
+        </div>
+        <p id="cupom-mensagem" role="status"></p>
+      </div>
     </div>
   </div>
   <script type="module" src="app.js"></script>
