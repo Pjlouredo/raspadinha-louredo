@@ -17,7 +17,7 @@ const TIPOS = ["20%", "25%", "30%", "Corte grátis"];
 
 // Cópia dos ganhadores na planilha do Google. Vazio = não envia nada.
 // Depois de publicar o script (apps-script.gs), cole aqui o URL "/exec" da implantação.
-const URL_PLANILHA = "";
+const URL_PLANILHA = "https://script.google.com/macros/s/AKfycbwni7w7fBrd5vYNgA1ljf8wWdV9f8fzY7Lsv5J3uHtYYtKNCXvW3vcw6FGf1JqRkati/exec";
 // Mesmo valor da constante TOKEN em apps-script.gs.
 const TOKEN_PLANILHA = "RPBQurrikM1IobBkqWbLAKz7gnBL";
 const ESPERA_PLANILHA_MS = 800;
