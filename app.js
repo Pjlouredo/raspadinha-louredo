@@ -35,6 +35,8 @@ let numeroModal = null;
 let enterSegurado = false;
 let canvasCupom = null;
 let urlCupom = "";
+let avisoFalhaPlanilha = false;
+let consultaBuscaId = 0;
 
 function el(id) {
   return document.getElementById(id);
@@ -67,6 +69,62 @@ function aplicarEstadoNomeInput(input, n) {
   input.placeholder = travado ? "" : "Escreva o nome";
   if (travado) input.setAttribute("aria-readonly", "true");
   else input.removeAttribute("aria-readonly");
+}
+
+function aplicarNomeDaPlanilha(n, nome) {
+  const chave = String(n);
+  const atual = clientes[chave] || { nome: "", resgatado: false, data: "" };
+  const nomeLimpo = String(nome || "").trim().slice(0, 120);
+  if (!nomeLimpo) return false;
+  clientes[chave] = {
+    nome: nomeLimpo,
+    resgatado: Boolean(atual.resgatado),
+    data: atual.data || "",
+  };
+  travarNome(n);
+  salvarClientes();
+  return true;
+}
+
+function mostrarAvisoPlanilha(mostrar) {
+  const aviso = el("aviso-planilha");
+  if (!aviso) return;
+  if (mostrar) {
+    aviso.textContent = "Não consegui conferir na planilha. Confira antes de gravar.";
+    aviso.hidden = false;
+  } else {
+    aviso.textContent = "";
+    aviso.hidden = true;
+  }
+}
+
+// GET com CORS e redirect. Só devolve um número por vez.
+async function consultarNomePlanilha(n) {
+  if (!URL_PLANILHA) return { estado: "indisponivel" };
+  try {
+    const url = new URL(URL_PLANILHA);
+    url.searchParams.set("numero", String(n));
+    url.searchParams.set("token", TOKEN_PLANILHA);
+    const resp = await fetch(url.toString(), { method: "GET", cache: "no-store", redirect: "follow" });
+    if (!resp.ok) return { estado: "falha" };
+    const dados = await resp.json();
+    if (!dados || dados.ok !== true) return { estado: "falha" };
+    const nome = typeof dados.nome === "string" ? dados.nome.trim().slice(0, 120) : "";
+    return nome ? { estado: "gravado", nome } : { estado: "livre" };
+  } catch {
+    return { estado: "falha" };
+  }
+}
+
+async function conferirPlanilha(n) {
+  const consulta = await consultarNomePlanilha(n);
+  if (consulta.estado === "gravado") {
+    aplicarNomeDaPlanilha(n, consulta.nome);
+    avisoFalhaPlanilha = false;
+    return consulta;
+  }
+  avisoFalhaPlanilha = consulta.estado === "falha";
+  return consulta;
 }
 
 
@@ -372,7 +430,10 @@ function fecharModal(devolverFoco) {
   const rotulo = el("rotulo-nome-ganhador");
   if (rotulo) rotulo.textContent = "Digite o nome do cliente ganhador";
   const botaoSalvar = el("botao-salvar-nome");
-  if (botaoSalvar) botaoSalvar.hidden = false;
+  if (botaoSalvar) {
+    botaoSalvar.hidden = false;
+    botaoSalvar.disabled = false;
+  }
   const botaoFechar = el("botao-cancelar-nome");
   if (botaoFechar) botaoFechar.textContent = "Cancelar";
   const botaoCupom = el("botao-gerar-cupom");
@@ -380,6 +441,8 @@ function fecharModal(devolverFoco) {
     botaoCupom.hidden = true;
     botaoCupom.disabled = false;
   }
+  avisoFalhaPlanilha = false;
+  mostrarAvisoPlanilha(false);
   limparCupom();
   document.body.classList.remove("modal-aberto");
   const conteudo = el("conteudo");
@@ -426,6 +489,7 @@ function abrirModal(n) {
     botaoCupom.hidden = !travado;
     botaoCupom.disabled = false;
   }
+  mostrarAvisoPlanilha(!travado && avisoFalhaPlanilha);
   limparCupom();
   el("modal-nome").hidden = false;
   el("conteudo").inert = true;
@@ -437,12 +501,28 @@ function abrirModal(n) {
   }
 }
 
-function salvarNomeModal(evento) {
+async function salvarNomeModal(evento) {
   evento.preventDefault();
   if (numeroModal == null) return;
   const n = numeroModal;
   if (nomeEstaTravado(n) || nomeGravadoDe(n)) {
     fecharModal(true);
+    return;
+  }
+  const botaoSalvar = el("botao-salvar-nome");
+  if (botaoSalvar) botaoSalvar.disabled = true;
+  const consulta = await conferirPlanilha(n);
+  if (numeroModal !== n) {
+    if (botaoSalvar) botaoSalvar.disabled = false;
+    return;
+  }
+  if (consulta.estado === "gravado") {
+    preencherCampos();
+    atualizarContadores();
+    aplicarFiltro();
+    mostrarResultado(n);
+    abrirModal(n);
+    if (botaoSalvar) botaoSalvar.disabled = false;
     return;
   }
   const nome = el("nome-ganhador").value.trim().slice(0, 120);
@@ -457,15 +537,17 @@ function salvarNomeModal(evento) {
   aplicarFiltro();
   mostrarResultado(n);
   if (nome) {
+    avisoFalhaPlanilha = false;
     abrirModal(n);
     const botaoCupom = el("botao-gerar-cupom");
     if (botaoCupom && !botaoCupom.hidden) botaoCupom.focus();
   } else {
     fecharModal(true);
   }
+  if (botaoSalvar) botaoSalvar.disabled = false;
 }
 
-function buscar(evento) {
+async function buscar(evento) {
   if (evento) evento.preventDefault();
   const lido = interpretarNumero(el("numero").value);
   if (lido.tipo === "vazio") {
@@ -489,9 +571,21 @@ function buscar(evento) {
     mostrarMensagemBusca("Este número não está na lista.", true);
     return;
   }
-  numeroBuscado = lido.n;
-  mostrarResultado(lido.n);
-  abrirModal(lido.n);
+  const n = lido.n;
+  const id = (consultaBuscaId += 1);
+  numeroBuscado = n;
+  fecharModal(false);
+  mostrarMensagemBusca("Conferindo na planilha…");
+  const botaoBuscar = el("botao-buscar");
+  if (botaoBuscar) botaoBuscar.disabled = true;
+  try {
+    await conferirPlanilha(n);
+  } finally {
+    if (botaoBuscar) botaoBuscar.disabled = false;
+  }
+  if (id !== consultaBuscaId || numeroBuscado !== n) return;
+  mostrarResultado(n);
+  abrirModal(n);
 }
 
 function atualizarContadores() {
@@ -728,8 +822,23 @@ function aoMudarResgate(box) {
   aplicarFiltro();
 }
 
+async function aoFocarNome(input) {
+  const n = input.dataset.n;
+  if (nomeEstaTravado(n)) return;
+  const consulta = await conferirPlanilha(n);
+  if (consulta.estado !== "gravado") return;
+  preencherCampos();
+  atualizarContadores();
+  aplicarFiltro();
+  if (Number(numeroBuscado) === Number(n)) mostrarResultado(Number(n));
+}
+
 function ligarTabela() {
   const corpo = el("corpo");
+  corpo.addEventListener("focusin", (evento) => {
+    const campo = evento.target;
+    if (campo instanceof HTMLInputElement && campo.dataset.campo === "nome") aoFocarNome(campo);
+  });
   corpo.addEventListener("input", (evento) => {
     const campo = evento.target;
     if (campo instanceof HTMLInputElement && campo.dataset.campo === "nome") aoDigitarNome(campo);
