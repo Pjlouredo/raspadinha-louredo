@@ -52,10 +52,13 @@
       <h2>Qual é o número?</h2>
       <form id="form-busca" role="search">
         <label for="numero">Número da raspadinha</label>
-        <input id="numero" name="numero" type="text" inputmode="numeric" autocomplete="off" maxlength="3" placeholder="De 1 a 500" aria-controls="resultado">
+        <div class="linha-busca">
+          <input id="numero" name="numero" type="text" inputmode="numeric" autocomplete="off" maxlength="3" placeholder="De 1 a 500" aria-controls="resultado">
+          <button class="botao" id="botao-buscar" type="submit">Buscar</button>
+        </div>
       </form>
       <div id="resultado" class="resultado" aria-live="polite">
-        <p id="resultado-ajuda">Digite o número para ver o desconto.</p>
+        <p id="resultado-ajuda">Digite o número e aperte Buscar.</p>
         <p id="resultado-numero" hidden></p>
         <p id="resultado-desconto" class="desconto-grande" hidden></p>
         <p id="resultado-extra" hidden></p>
@@ -104,6 +107,23 @@
       <p id="mensagem-lista" role="status"></p>
     </section>
   </main>
+  <div id="modal-nome" class="modal" hidden>
+    <div class="modal-caixa" role="dialog" aria-modal="true" aria-labelledby="modal-titulo">
+      <h2 id="modal-titulo">
+        <span id="modal-numero-titulo"></span>
+        <span id="modal-desconto" class="desconto-grande"></span>
+      </h2>
+      <p id="modal-ja-dado" class="erro" hidden></p>
+      <form id="form-nome">
+        <label class="campo" for="nome-ganhador">Digite o nome do cliente ganhador</label>
+        <input id="nome-ganhador" name="nome" type="text" maxlength="120" autocomplete="off" spellcheck="false" autocapitalize="words">
+        <div class="botoes">
+          <button class="botao" type="submit">Salvar</button>
+          <button class="botao secundario" id="botao-cancelar-nome" type="button">Cancelar</button>
+        </div>
+      </form>
+    </div>
+  </div>
   <script type="module" src="app.js"></script>
 </body>
 </html>
