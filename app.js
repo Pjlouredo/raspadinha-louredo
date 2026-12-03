@@ -15,6 +15,14 @@ const CHAVE_SESSAO = "raspadinha-louredo-sessao";
 const CHAVE_DADOS = "raspadinha-louredo-clientes";
 const TIPOS = ["20%", "25%", "30%", "Corte grátis"];
 
+// Cópia dos ganhadores na planilha do Google. Vazio = não envia nada.
+// Depois de publicar o script (apps-script.gs), cole aqui o URL "/exec" da implantação.
+const URL_PLANILHA = "";
+// Mesmo valor da constante TOKEN em apps-script.gs.
+const TOKEN_PLANILHA = "RPBQurrikM1IobBkqWbLAKz7gnBL";
+const ESPERA_PLANILHA_MS = 800;
+const temporizadoresPlanilha = new Map();
+
 let premios = [];
 let porNumero = new Map();
 let clientes = {};
@@ -63,6 +71,48 @@ function salvarClientes() {
       "Não foi possível salvar neste navegador. Os dados podem se perder ao fechar a página."
     );
   }
+}
+
+// Manda só número, nome, desconto, resgatado, data e token. Se falhar, a página segue igual.
+function enviarPlanilha(n) {
+  if (!URL_PLANILHA) return;
+  try {
+    const numero = Number(n);
+    const premio = porNumero.get(numero);
+    if (!premio) return;
+    const cliente = clientes[String(numero)] || { nome: "", resgatado: false, data: "" };
+    const corpo = JSON.stringify({
+      numero,
+      nome: String(cliente.nome || "").trim().slice(0, 120),
+      desconto: premio.d,
+      resgatado: Boolean(cliente.resgatado),
+      dataResgate: cliente.resgatado ? cliente.data || "" : "",
+      token: TOKEN_PLANILHA,
+    });
+    fetch(URL_PLANILHA, {
+      method: "POST",
+      mode: "no-cors",
+      headers: { "Content-Type": "text/plain" },
+      body: corpo,
+      keepalive: true,
+    }).catch(() => {});
+  } catch {
+    // A planilha é só uma cópia: erro aqui não pode atrapalhar o registro local.
+  }
+}
+
+// Na lista o nome é salvo a cada letra; espera parar de digitar para mandar uma vez só.
+function enviarPlanilhaDepois(n) {
+  if (!URL_PLANILHA) return;
+  const chave = String(n);
+  clearTimeout(temporizadoresPlanilha.get(chave));
+  temporizadoresPlanilha.set(
+    chave,
+    setTimeout(() => {
+      temporizadoresPlanilha.delete(chave);
+      enviarPlanilha(chave);
+    }, ESPERA_PLANILHA_MS)
+  );
 }
 
 function salvarSessao(lista) {
@@ -185,6 +235,7 @@ function salvarNomeModal(evento) {
   if (!nome && !atual.resgatado) delete clientes[String(n)];
   else clientes[String(n)] = { nome, resgatado: Boolean(atual.resgatado), data: atual.data || "" };
   salvarClientes();
+  enviarPlanilha(n);
   preencherCampos();
   atualizarContadores();
   aplicarFiltro();
@@ -409,6 +460,7 @@ function aoDigitarNome(input) {
   if (!nome && !atual.resgatado) delete clientes[n];
   else clientes[n] = { nome, resgatado: Boolean(atual.resgatado), data: atual.data || "" };
   salvarClientes();
+  enviarPlanilhaDepois(n);
   atualizarContadores();
   if (Number(numeroBuscado) === Number(n)) mostrarResultado(Number(n));
   aplicarFiltro();
@@ -433,6 +485,7 @@ function aoMudarResgate(box) {
   box.closest("tr").querySelector("[data-campo=data]").textContent =
     cliente?.resgatado && cliente.data ? formatarDataBR(cliente.data) : "";
   salvarClientes();
+  enviarPlanilha(n);
   atualizarContadores();
   if (Number(numeroBuscado) === Number(n)) mostrarResultado(Number(n));
   aplicarFiltro();

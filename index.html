@@ -4,29 +4,32 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
-  <meta name="theme-color" content="#1a140e">
+  <meta name="theme-color" content="#000000">
   <meta name="description" content="Página da equipe da Barbearia Louredo para ver o desconto da raspadinha de dezembro.">
   <title>Raspadinha de Dezembro — Barbearia Louredo</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231a140e'/%3E%3Crect x='13' y='3' width='6' height='26' rx='3' fill='%23ffd15c'/%3E%3C/svg%3E">
+  <link rel="icon" href="favicon.png" type="image/png" sizes="192x192">
   <link rel="stylesheet" href="estilos.css">
 </head>
 <body>
   <a class="pular" href="#conteudo">Ir para o conteúdo</a>
-  <main class="pagina" id="conteudo">
-    <header>
-      <div class="titulo">
-        <span class="poste" aria-hidden="true"></span>
-        <div>
-          <h1>Barbearia Louredo</h1>
-          <p class="subtitulo">Raspadinha de Dezembro</p>
-        </div>
+  <header class="topo">
+    <div class="titulo">
+      <img class="logo" src="logo-louredo-oficial.svg" alt="Barbearia Louredo" width="2048" height="2048">
+      <div class="identidade">
+        <h1>
+          <span class="marca-linha">Barbearia</span>
+          <span class="marca-nome">LOUREDO</span>
+        </h1>
+        <p class="subtitulo">Raspadinha de Dezembro</p>
       </div>
-      <p class="validade" id="validade">Válido somente de 01/01/2027 a 31/01/2027</p>
-      <p class="faixa lembrete" id="lembrete-janeiro" role="status" hidden>
-        Lembrete: estamos em janeiro de 2027. Pode marcar o desconto como resgatado.
-      </p>
-      <div class="faixa" id="aviso-resgate" role="alert" hidden></div>
-    </header>
+    </div>
+  </header>
+  <main class="pagina" id="conteudo">
+    <p class="validade" id="validade">Válido somente de 01/01/2027 a 31/01/2027</p>
+    <p class="faixa lembrete" id="lembrete-janeiro" role="status" hidden>
+      Lembrete: estamos em janeiro de 2027. Pode marcar o desconto como resgatado.
+    </p>
+    <div class="faixa" id="aviso-resgate" role="alert" hidden></div>
 
     <noscript>
       <p class="erro">Esta página precisa de JavaScript para abrir a lista de prêmios.</p>
